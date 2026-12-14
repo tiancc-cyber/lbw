@@ -1,0 +1,23 @@
+[Unit]
+Description=Content Operations
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=contentops
+Group=contentops
+WorkingDirectory=/opt/content-ops/backend
+EnvironmentFile=/etc/content-ops.env
+Environment=HOME=/var/lib/content-ops
+UMask=0077
+ExecStartPre=/opt/content-ops/venv/bin/python -m tools.production check
+ExecStart=/opt/content-ops/venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
+Restart=on-failure
+RestartSec=8
+TimeoutStopSec=120
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

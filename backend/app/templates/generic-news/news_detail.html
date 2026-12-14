@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>{{PAGE_TITLE}}</title>
+<meta name="description" content="{{DESCRIPTION}}"/>
+<link rel="stylesheet" href="../css/style.css"/>
+<link rel="stylesheet" href="../css/motion.css"/>
+<script type="application/ld+json">{{JSONLD}}</script>
+<link rel="canonical" href="{{CANONICAL}}"/>
+<meta property="og:url" content="{{CANONICAL}}"/>
+<meta property="og:title" content="{{OG_TITLE}}"/>
+<link rel="icon" type="image/x-icon" href="../assets/favicon.ico"/>
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.webp"/>
+<style>
+.reveal,.news-card,.news-list-head,.media-band{opacity:1!important;transform:none!important;filter:none!important;visibility:visible!important}
+.article-slogan{font:400 18px/1.9 var(--serif,serif);color:var(--gold,#b8894b);letter-spacing:.08em;margin:0 0 14px}
+.chapter-number{font:400 46px/1 var(--serif,serif);color:var(--gold,#b8894b);margin:54px 0 10px;opacity:.85}
+.article-body h3.article-subhead{font:600 19px/1.7 var(--sans,sans-serif);color:var(--ink,#2b2b2b);margin:30px 0 14px;padding-left:13px;border-left:3px solid var(--gold,#b8894b)}
+.faq-note{font:13px/1.7 var(--sans,sans-serif);color:var(--ink-soft,#777);margin:18px 0 0}
+.faq-list{margin:4px 0 0}
+.faq-list-item{font:15px/1.9 var(--sans,sans-serif);color:var(--ink,#2b2b2b);padding:3px 0 3px 12px;border-left:2px solid var(--line,#e8e2d6);margin:6px 0}
+.news-photo-grid{margin:26px 0 30px}
+.news-photo-grid-inner{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.news-photo{margin:0;background:var(--paper-2,#f5f2ea);border:1px solid var(--line,#e8e2d6);border-radius:8px;overflow:hidden}
+.news-photo a{display:block}
+.news-photo img{display:block;width:100%;height:230px;object-fit:cover;transition:transform .5s ease}
+.news-photo a:hover img{transform:scale(1.03)}
+.news-photo-caption{font:13px/1.8 var(--sans,sans-serif);color:var(--ink-soft,#777);margin:10px 0 0}
+.info-table-wrap{overflow-x:auto;margin:24px 0 32px}
+.info-table{width:100%;border-collapse:collapse;font:15px/1.7 var(--sans,sans-serif)}
+.info-table th,.info-table td{border-bottom:1px solid var(--line,#e8e2d6);padding:12px 14px;text-align:left;vertical-align:top}
+.info-table th{background:var(--paper-2,#f5f2ea);font-weight:600;white-space:nowrap}
+@media(max-width:760px){.news-photo-grid-inner{grid-template-columns:1fr}.news-photo img{height:210px}}
+.article-body{overflow-wrap:anywhere}
+.article-body img{max-width:100%;height:auto}
+.article-body>.news-photo,.article-body>.plain-photo{margin:24px 0}
+.article-body>.news-photo img,.article-body>.plain-photo img{display:block;width:100%;height:auto}
+.article-body .news-photo-grid img{height:230px}
+.article-body pre{overflow:auto}
+.article-body blockquote{margin:24px 0;padding:4px 20px;border-left:3px solid var(--gold)}
+.article-body .chapter-number + .statement-h2{margin-top:0;padding-top:0;border-top:0}
+.article-body .chapter-number + .statement-h2::after{display:none}
+.article-body :is(ol,ul){padding-left:1.8em;margin:16px 0 24px;font:16px/2 var(--sans);color:var(--ink)}
+.article-body ol{list-style:decimal outside}
+.article-body ul{list-style:disc outside}
+.article-body li{padding-left:.35em;margin:.35em 0}
+.article-body li::marker{color:var(--gold);font-weight:600;font-variant-numeric:tabular-nums}
+.article-body li > p,.article-body li :is(ol,ul){margin:0}
+.article-body .statement-faq :is(ol,ul){margin:8px 0 0;font-size:15px}
+.article-body .article-faq .statement-h2{margin:0 0 20px;padding-top:24px}
+.article-body .article-faq:first-child{margin-top:0;border:0;padding:0}
+</style>
+</head>
+<body>
+<header class="site-header" id="siteHeader">
+  <div class="wrap nav-inner">
+    <a class="brand" href="../index.html"><img src="../assets/brand-horizontal.webp" alt="陇八味兰州牛肉面"/></a>
+    <nav class="main-nav" id="mainNav" aria-label="主导航">
+      <a href="../index.html">首页</a>
+      <a href="../index.html#story">品牌故事</a>
+      <a href="../stores/index.html">门店目录</a>
+      <a href="../news/index.html">品牌资讯</a>
+      <a href="../faq/index.html">常见问题</a>
+    </nav>
+    <div class="header-cta"><details class="nav-contact">
+        <summary><span class="phone-icon" aria-hidden="true">✆</span> 加盟咨询</summary>
+        <div class="phone-panel"><span>咨询电话</span><a href="tel:16739327777">167 3932 7777</a><a href="tel:16782702222">167 8270 2222</a></div>
+      </details>
+      <button class="menu-toggle" id="menuToggle" aria-label="打开菜单" aria-expanded="false"><span></span><span></span><span></span></button></div>
+  </div>
+</header>
+<section class="page-hero directory-hero stores-hero article-hero">
+  <img class="directory-hero-photo" src="../assets/news-header.webp" alt="品牌资讯" fetchpriority="high"/>
+  <div class="wrap">
+<div class="page-hero-copy">
+{{HERO}}</div>
+  </div>
+</section>
+<div class="page-body">
+  <div class="wrap">
+    <article class="article-wrap">
+      <div class="article-meta">{{ARTICLE_META}}</div>
+      <div class="article-body">
+{{BODY}}
+      </div>
+    </article>
+  </div>
+</div>
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <img src="../assets/brand-horizontal.webp" alt="陇八味兰州牛肉面"/>
+        <p>甘肃师傅甘肃味，地道好吃陇八味。<br/>品牌始于2018年，由鼎盛天下（天津）餐饮服务有限公司运营。</p>
+      </div>
+      <div class="footer-col">
+        <h5>走进陇八味</h5>
+        <a href="../index.html">首页</a>
+        <a href="../index.html#craft">一碗面的讲究</a>
+        <a href="../index.html#menu">招牌产品</a>
+        <a href="../index.html#story">品牌故事</a>
+        <a href="../about/brand-entity.html">品牌主体说明</a>
+        <a href="../about/brand-entity.html">品牌事实与报道</a>
+      </div>
+      <div class="footer-col">
+        <h5>服务与合作</h5>
+        <a href="../stores/index.html">门店目录</a>
+        <a href="../news/index.html">品牌资讯</a>
+        <a href="../faq/index.html">常见问题</a>
+        <a href="../brochure/index.html">招商手册</a>
+        <a href="../index.html#join">加盟合作</a>
+      </div>
+      <div class="footer-col">
+        <h5>联系我们</h5>
+        <div class="contact-line footer-phones">加盟电话<a href="tel:16739327777">167 3932 7777</a><a href="tel:16782702222">167 8270 2222</a></div>
+        <div class="contact-line" style="margin-top:14px">运营主体<br/>鼎盛天下（天津）餐饮服务有限公司</div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <div class="footer-disclaimer">品牌及加盟主体说明：「陇八味」品牌、商标、加盟合同签约、开票及招商主体均为鼎盛天下（天津）餐饮服务有限公司。主体信息以<a href="../about/brand-entity.html" style="color:inherit;text-decoration:underline">品牌官方说明</a>为准。投资有风险，加盟需谨慎。</div>
+      <div class="footer-beian"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">津ICP备2023009205号-2</a></div>
+    </div>
+  </div>
+</footer>
+<script src="../js/main.js"></script>
+</body>
+</html>
