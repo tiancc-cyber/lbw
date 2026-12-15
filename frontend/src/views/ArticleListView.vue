@@ -51,7 +51,7 @@ async function autoLoadFromSites() {
         const key = `tenant:${tenant.id}`
         if (autoDone.value.includes(key)) continue
         const config: any = await platformApi.tenantConfig(tenant.id)
-        if (!config?.site?.source_path) continue
+        if (!config?.site?.source_ready) continue
         const existing = await articleApi.list({ all: true, tenant_id: tenant.id })
         if (existing.length) { markAuto(key); continue }
         await articleApi.importSite(tenant.id)
@@ -59,7 +59,7 @@ async function autoLoadFromSites() {
       }
     } else {
       const site: any = await siteApi.get()
-      if (site?.source_path && !rows.value.length) {
+      if (site?.source_ready && !rows.value.length) {
         await articleApi.importSite()
         markAuto(`tenant:${site.tenant_id || 'current'}`)
       }
@@ -122,7 +122,7 @@ async function syncArticle(row: any, offline = false) {
   if (busyId.value !== null) return
   if (offline) {
     const confirmed = await ElMessageBox.confirm(
-      `下架《${row.title}》后，官网将移除详情页、首页及列表入口和站点地图记录。原稿将移至后台归档，可继续编辑或重新上架。`,
+      `下架《${row.title}》后，当前配置的发布目录将移除详情页、首页及列表入口和站点地图记录。原稿将移至后台归档，可继续编辑或重新上架。`,
       '确认下架', { type: 'warning', confirmButtonText: '下架', cancelButtonText: '取消' }
     ).then(() => true, () => false)
     if (!confirmed) return
@@ -216,7 +216,7 @@ function openSourceFile(row: any) {
 
     <el-dialog v-model="importOpen" title="从官网导入资讯" width="480px">
       <el-alert type="info" :closable="false" show-icon style="margin-bottom:16px"
-                title="读取该平台「官网文件根目录」下的 news/index.html；可先在官网配置里填写地址。" />
+                title="从该租户的官网工作目录读取 news/index.html。" />
       <el-form label-position="top">
         <el-form-item v-if="isPlatformView" label="目标平台">
           <el-select v-model="importTenantId" style="width:100%">

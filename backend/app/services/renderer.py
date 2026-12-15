@@ -10,6 +10,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from app.config import settings
 from app.services.article_format import faq_entities
 
 
@@ -21,18 +22,30 @@ def _date_parts(value: datetime | None) -> tuple[str, str]:
     return d.strftime("%Y-%m-%d"), f"{d.year}年{d.month}月{d.day}日"
 
 
+def site_brand(site, root: Path | None) -> dict:
+    # 只接受调用方校验后的 Path，绝不从租户填写的 JSON 读取文件路径。
+    data = dict(site.brand_json or {})
+    data.update(site_name=site.site_name, brand_name=site.site_name,
+                site_url=site.site_url or site.domain or "", _root=root)
+    return data
+
+
 def _brand_text(text: str, brand: dict) -> str:
-    """把模板基线里的陇八味品牌信息替换为租户品牌配置。"""
-    replacements = {
-        "陇八味": brand.get("brand_name", "陇八味"),
-        "dstx-lbw.com": (brand.get("domain") or "https://dstx-lbw.com").replace("https://", "").replace("http://", "").rstrip("/"),
-        "167 3932 7777": brand.get("phone_1", "167 3932 7777"),
-        "16739327777": brand.get("phone_1", "167 3932 7777").replace(" ", ""),
-        "167 8270 2222": brand.get("phone_2", "167 8270 2222"),
-        "16782702222": brand.get("phone_2", "167 8270 2222").replace(" ", ""),
-    }
-    for old, new in replacements.items():
-        text = text.replace(old, str(new))
+    name = html.escape(str(brand.get("brand_name") or brand.get("site_name") or "品牌官网"))
+    root = brand.get("_root")
+    page = ""
+    if isinstance(root, Path):
+        index = root / "news/index.html"
+        if index.is_file() and index.resolve().is_relative_to(root.resolve()):
+            page = index.read_text(encoding="utf-8")
+    # 详情和列表在同一目录，可直接复用导航、电话、备案信息和相对链接。
+    for tag, fallback in (
+        ("header", f'<header class="site-header"><div class="wrap nav-inner"><a href="../index.html">{name}</a></div></header>'),
+        ("footer", f'<footer class="site-footer"><div class="wrap">{name}</div></footer>'),
+    ):
+        pattern = re.compile(rf"<{tag}\b.*?</{tag}>", re.S | re.I)
+        match = pattern.search(page)
+        text = pattern.sub(lambda _: match[0] if match else fallback, text, count=1)
     return text
 
 
@@ -64,7 +77,7 @@ def _card(article: dict, base_prefix: str, no_media_class: str = " no-media", hr
 
 
 def _domain(brand: dict) -> str:
-    return (brand.get("domain") or "https://dstx-lbw.com").rstrip("/")
+    return (brand.get("site_url") or brand.get("domain") or "").rstrip("/")
 
 
 def _list_jsonld(articles: list[dict], brand: dict) -> str:
@@ -173,12 +186,16 @@ def _update_list_schema(page: str, schema: str) -> str:
 def _site_index(path: Path, slot: str, fallback: str) -> str:
     """使用站点当前页面，只替换资讯卡片、计数和列表结构化数据。"""
     if not path.is_file():
+        if settings.production:
+            raise ValueError(f"官网页面缺少兼容的资讯区域：{path.name}")
         return fallback
     page = path.read_text(encoding="utf-8")
     grid = re.search(r'<div class="news-grid">\s*(?:<a class="news-card\b[^>]*>(?:(?!</a>).)*</a>\s*)*(?=</div>)', page, re.S)
     if not grid:
         if 'class="news-grid"' in page:
             raise ValueError(f"无法识别官网资讯卡片结构：{path.name}")
+        if settings.production:
+            raise ValueError(f"官网页面缺少兼容的资讯区域：{path.name}")
         return fallback
     page = page[:grid.start()] + '<div class="news-grid">\n' + slot + '\n' + page[grid.end():]
     if slot == "{{CARDS}}":
@@ -191,6 +208,11 @@ def render_package(articles: list[dict], brand: dict, out_dir: Path, source_root
     tpl_list = (TEMPLATE_DIR / "news_list.html").read_text(encoding="utf-8")
     tpl_home = (TEMPLATE_DIR / "home.html").read_text(encoding="utf-8")
 
+    if settings.production and not source_root:
+        raise ValueError("请先接入官网工作目录")
+    if not settings.production:
+        tpl_list = _brand_text(tpl_list, brand)
+        tpl_home = _brand_text(tpl_home, brand)
     if source_root:
         tpl_list = _site_index(source_root / "news/index.html", "{{CARDS}}", tpl_list)
         tpl_home = _site_index(source_root / "index.html", "{{HOME_CARDS}}", tpl_home)
@@ -202,11 +224,9 @@ def render_package(articles: list[dict], brand: dict, out_dir: Path, source_root
         list_html = _update_list_schema(tpl_list, schema)
     list_html = list_html.replace("{{COUNT_LINE}}", f"共 {len(articles)} 篇 · 倒序排列")
     list_html = list_html.replace("{{CARDS}}", cards)
-    list_html = _brand_text(list_html, brand)
 
     home_cards = "\n".join(_card(a, "", "", href_prefix="news/") for a in articles[:3])
     home_html = tpl_home.replace("{{HOME_CARDS}}", home_cards)
-    home_html = _brand_text(home_html, brand)
 
     news_dir = out_dir / "news"
     news_dir.mkdir(parents=True, exist_ok=True)

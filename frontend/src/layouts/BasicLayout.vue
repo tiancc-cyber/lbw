@@ -7,7 +7,7 @@ import * as Icons from '@element-plus/icons-vue'
 import { authApi, platformApi } from '../api'
 import { setActiveBranding, applyPrimaryColor, type Branding } from '../utils/theme'
 import {
-  session, isSuperAdmin, isPlatformView, tenantRole, canWriteContent, applyLoginResult,
+  session, isSuperAdmin, isPlatformView, tenantRole, currentRoleLabel, tenantName, canWriteContent, applyLoginResult,
   enterTenantView, exitTenantView, clearSession,
 } from '../store/session'
 
@@ -33,6 +33,7 @@ async function loadBranding() {
   try {
     const me = await authApi.me()
     if (me.tenant_id !== session.tenantId) return
+    tenantName.value = me.tenant_name || me.tenant_branding?.platform_name || session.viewingTenantName
     tenantRole.value = me.tenant_role
     syncBranding(me)
   } catch { /* 忽略 */ }
@@ -253,7 +254,7 @@ async function logout() {
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item @click="router.push('/profile')">
-                  <el-icon><component :is="Icons.User" /></el-icon>个人中心
+                  <el-icon><component :is="Icons.User" /></el-icon>个人中心 / 修改密码
                 </el-dropdown-item>
                 <el-dropdown-item divided @click="logout">
                   <el-icon><component :is="Icons.SwitchButton" /></el-icon>退出登录
@@ -281,7 +282,7 @@ async function logout() {
             </el-icon>
           </div>
         </div>
-          <el-tag v-if="isPlatformView" type="danger" size="small" effect="dark" class="role-tag">平台管理员</el-tag>
+          <el-tag v-if="isSuperAdmin || tenantRole" :type="isSuperAdmin ? 'danger' : 'primary'" size="small" effect="dark" class="role-tag">{{ currentRoleLabel }}</el-tag>
       </div>
 
       <!-- 进入客户系统时的视角横幅 -->

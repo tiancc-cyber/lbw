@@ -5,18 +5,21 @@ from datetime import datetime
 
 from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
-from ..config import settings
+from pydantic_core import PydanticCustomError
+
+PASSWORD_MIN = 8
+PASSWORD_MAX_BYTES = 72
 
 
 def validate_new_password(value: str) -> str:
-    if settings.production and len(value.strip()) < 12:
-        raise ValueError("密码至少需要 12 个字符")
-    if len(value.encode("utf-8")) > 72:
-        raise ValueError("密码超过 72 字节")
+    if len(value.strip()) < PASSWORD_MIN:
+        raise PydanticCustomError("password_short", f"密码至少 {PASSWORD_MIN} 位")
+    if len(value.encode("utf-8")) > PASSWORD_MAX_BYTES:
+        raise PydanticCustomError("password_long", f"密码不能超过 {PASSWORD_MAX_BYTES} 字节")
     return value
 
 
-NewPassword = Annotated[str, Field(min_length=6, max_length=128), AfterValidator(validate_new_password)]
+NewPassword = Annotated[str, AfterValidator(validate_new_password), Field(min_length=PASSWORD_MIN, max_length=PASSWORD_MAX_BYTES)]
 
 
 class ORMModel(BaseModel):
@@ -121,6 +124,11 @@ class SiteConfigUpdate(BaseModel):
 
 
 class SiteConfigOut(ORMModel):
+    tenant_id: int
+    deploy_driver: str = ""
+    deploy_state: str = "pending"
+    destination: str | None = None
+    source_ready: bool = False
     id: int
     site_name: str
     domain: str | None
@@ -241,6 +249,7 @@ class CustomerSummary(BaseModel):
     site_name: str | None = None
     domain: str | None = None
     brand_name: str | None = None
+    deploy_state: str = "pending"
     ftp_configured: bool = False
     ftp_host: str | None = None
     user_count: int = 0
@@ -268,7 +277,14 @@ class TenantUserCreate(BaseModel):
     role: str = "viewer"
 
 
+class MemberPasswordReset(BaseModel):
+    new_password: NewPassword
+
+
 class TenantUserOut(ORMModel):
+    can_manage: bool = False
+    can_reset: bool = False
+    is_self: bool = False
     id: int
     account: str
     display_name: str | None

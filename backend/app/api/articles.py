@@ -27,7 +27,7 @@ from ..services.content import make_slug, make_summary, render_site_body
 from ..services.deploy_service import create_deploy_task, offline_incremental
 from ..services.news_source import archive_root, article_root, read_article_body, safe_slug, write_article_detail
 from ..services.site_import import import_site_articles
-from ..services.site_source import site_root_for_tenant
+from ..services.site_source import describe_site, site_root_for_tenant
 
 router = APIRouter(prefix="/api/articles", tags=["articles"])
 
@@ -217,7 +217,6 @@ def preview_article(
 ):
     token = _asset_token(ctx["tenant_id"])
     site = _site_for(db, ctx["tenant_id"])
-    brand = (site.brand_json or {}) if site else {}
     check_upload_refs(ctx["tenant_id"], payload.body_md, payload.cover_key)
     body_html = _render(payload.body_md, payload.title)
     if payload.article_id:
@@ -228,7 +227,11 @@ def preview_article(
             source = _one_out(db, existing)
             if source.body_html:
                 body_html = source.body_html
-    if not site or not site.source_path or not (settings.path(site.source_path) / "css/style.css").is_file():
+    try:
+        root = site_root_for_tenant(db, ctx["tenant_id"])
+    except ValueError:
+        root = None
+    if not site or not root or not (root / "css/style.css").is_file():
         # 未接入独立官网的租户仍可编辑草稿，不加载任何其他站点的资源。
         return {"html": (
             '<!doctype html><meta charset="utf-8"><style>body{max-width:840px;margin:24px auto;'
@@ -249,7 +252,7 @@ def preview_article(
         "publish_date": payload.publish_date or datetime.utcnow(),
         "body_html": body_html,
     }
-    html_text = renderer.render_detail_html(item, brand)
+    html_text = renderer.render_detail_html(item, renderer.site_brand(site, root))
     html_text = re.sub(r"<script\b.*?</script>", "", html_text, flags=re.S | re.I)
     style = """<meta name="referrer" content="no-referrer"><style>
     .body-preview .site-header,.body-preview .site-footer,.body-preview .directory-hero-photo,
@@ -382,7 +385,7 @@ def update_article(
         item = renderer.article_dict(article)
         item["body_html"] = body_html or ""
         destination = archive_root(article) if article.status == 4 else article_root(root, article)
-        write_article_detail(destination, item, (site.brand_json or {}) if site else {})
+        write_article_detail(destination, item, renderer.site_brand(site, root))
         article.body_md = ""
         article.body_html = None
         article.source = "site"
@@ -438,7 +441,7 @@ def publish_article(
             raise HTTPException(status_code=400, detail="未找到官网 news 目录，请检查官网文件地址")
         item = renderer.article_dict(article)
         item["body_html"] = _render(article.body_md, article.title)
-        write_article_detail(archive_root(article), item, site.brand_json or {})
+        write_article_detail(archive_root(article), item, renderer.site_brand(site, root))
         article.body_md = ""
         article.body_html = None
         article.source = "site"
@@ -456,11 +459,12 @@ def publish_article(
     if not task or task.status != "success" or article.status != 3:
         reason = task.error_msg if task else "部署任务未找到"
         raise HTTPException(status_code=502, detail=f"资讯已保存，同步失败，可重试：{reason}")
-    return _one_out(db, article).model_copy(update={"sync_message": _sync_message("发布")})
+    return _one_out(db, article).model_copy(update={"sync_message": _sync_message(db, site, "发布")})
 
 
-def _sync_message(action: str) -> str:
-    target = "本地官网和预览站" if settings.deploy_driver == "local" else "官网"
+def _sync_message(db: Session, site: SiteConfig, action: str) -> str:
+    state = describe_site(db, site).deploy_state
+    target = {"preview": "工作目录和预览区", "mounted": "官网挂载目录", "ftp": "远程目录"}.get(state, "部署目录")
     return f"已在{target}{action}"
 
 
@@ -488,4 +492,4 @@ def offline_article(
         db.commit()
         raise HTTPException(status_code=502, detail=f"下架失败：{exc}") from exc
     db.refresh(article)
-    return ArticleOut.model_validate(article).model_copy(update={"sync_message": _sync_message("下架")})
+    return ArticleOut.model_validate(article).model_copy(update={"sync_message": _sync_message(db, site, "下架")})

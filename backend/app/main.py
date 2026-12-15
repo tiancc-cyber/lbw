@@ -46,11 +46,11 @@ if settings.production:
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request: Request, exc: RequestValidationError):
         # 生产响应不回显密码、令牌、上传内容或整份原始表单。
-        errors = exc.errors()
-        fields = {str(e["loc"][-1]) for e in errors if e.get("loc")}
         message = "请核对必填项及输入格式"
-        if fields & {"new_password", "password"} and request.url.path != "/api/auth/login":
-            message = "新密码至少 12 个字符，最多 72 字节"
+        for error in exc.errors():
+            if error["type"] in {"password_short", "password_long"}:
+                message = error["msg"]
+                break
         return JSONResponse(status_code=422, content={"detail": message})
 
 

@@ -108,6 +108,7 @@ export const fileApi = {
 }
 
 export const tenantUserApi = {
+  resetPassword: (id: number, new_password: string) => put(`/tenant-users/${id}/password`, { new_password }),
   list: () => get('/tenant-users'),
   create: (data: any) => post('/tenant-users', data),
   updateRole: (id: number, role: string) => put(`/tenant-users/${id}/role`, { role }),

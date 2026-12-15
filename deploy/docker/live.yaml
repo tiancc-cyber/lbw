@@ -1,0 +1,8 @@
+services:
+  api:
+    volumes:
+      - type: bind
+        source: /html/lbw
+        target: /var/lib/content-ops/preview/site
+        bind:
+          create_host_path: false

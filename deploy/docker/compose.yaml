@@ -1,0 +1,60 @@
+name: lbw-ops
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+services:
+  mysql:
+    <<: *defaults
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: lbw_ops
+      MYSQL_USER: lbw_app
+      MYSQL_PASSWORD: ${DB_PASS:?run prepare.py}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT:?run prepare.py}
+      TZ: Asia/Shanghai
+    command: ["--character-set-server=utf8mb4","--collation-server=utf8mb4_0900_ai_ci","--innodb-buffer-pool-size=256M","--max-connections=60"]
+    volumes:
+      - ./data/mysql:/var/lib/mysql
+    networks: [db]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h 127.0.0.1 -u lbw_app -D lbw_ops -e 'SELECT 1' >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+  api:
+    <<: *defaults
+    build: ./app
+    init: true
+    user: "${APP_UID:?}:${APP_GID:?}"
+    env_file: ./api.env
+    shm_size: 512m
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      mysql: {condition: service_healthy}
+    volumes:
+      - ./data/ops:/var/lib/content-ops
+      - ./data/logs:/opt/content-ops/social-auto-upload/logs
+      - ./data/cookies:/opt/content-ops/social-auto-upload/cookies
+    networks: [db, frontend]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=4)"]
+      interval: 10s
+      timeout: 6s
+      retries: 10
+  web:
+    <<: *defaults
+    image: nginx:stable-bookworm
+    depends_on:
+      api: {condition: service_healthy}
+    volumes:
+      - ./app/web:/usr/share/nginx/html:ro
+      - ./web.conf:/etc/nginx/conf.d/default.conf:ro
+    ports: ["127.0.0.1:18080:80"]
+    networks: [frontend]
+networks:
+  frontend: {}
+  db:
+    internal: true

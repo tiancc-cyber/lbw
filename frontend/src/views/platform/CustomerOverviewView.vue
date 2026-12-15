@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { deployLabel } from '../../utils/site'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
@@ -125,10 +126,10 @@ function fmt(dt: string | null) {
         <el-table-column prop="domain" label="官网域名" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">{{ row.domain || '未配置' }}</template>
         </el-table-column>
-        <el-table-column label="FTP" width="100">
+        <el-table-column label="官网发布" width="140">
           <template #default="{ row }">
-            <el-tag :type="row.ftp_configured ? 'success' : 'warning'" size="small" effect="plain">
-              {{ row.ftp_configured ? '已配置' : '未配置' }}
+            <el-tag :type="['mounted','ftp'].includes(row.deploy_state) ? 'success' : 'warning'" size="small" effect="plain">
+              {{ deployLabel(row.deploy_state) }}
             </el-tag>
           </template>
         </el-table-column>

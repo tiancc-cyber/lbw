@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ..core.deps import get_current_user, require_platform_admin
 from ..core.security import hash_password
 from ..database import get_db
+from ..services.site_source import describe_site, allocate_source
 from ..models.entities import (
     DeployTask,
     FileAccessRequest,
@@ -114,6 +115,7 @@ def list_customers(
                 site_name=site.site_name if site else None,
                 domain=site.domain if site else None,
                 brand_name=brand.get("brand_name"),
+                deploy_state=describe_site(db, site).deploy_state if site else "pending",
                 ftp_configured=bool(ftp and ftp.password_enc),
                 ftp_host=ftp.host if ftp else None,
                 user_count=_count(db, TenantMember, tenant_id=t.id),
@@ -275,7 +277,7 @@ def customer_config(
     return CustomerConfigOut(
         tenant_id=tenant.id,
         tenant_name=tenant.name,
-        site=SiteConfigOut.model_validate(site) if site else None,
+        site=describe_site(db, site) if site else None,
         ftp=ftp_out,
         members=[
             {
@@ -423,6 +425,7 @@ def create_tenant(
         SiteConfig(
             tenant_id=tenant.id,
             site_name=payload.name,
+            source_path=allocate_source(db, tenant.id),
             brand_json={"brand_name": payload.name, "default_cover": ""},
             status=1,
         )

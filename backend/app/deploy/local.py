@@ -1,6 +1,7 @@
 """本机部署目标：输出到 deploy-preview，先传临时目录再原子切换。"""
 from __future__ import annotations
 
+import errno
 import shutil
 import tempfile
 from contextlib import contextmanager
@@ -9,6 +10,19 @@ from pathlib import Path
 
 from ..config import settings
 from .base import DeployTarget
+
+
+def _replace(source: Path, dest: Path):
+    """Docker 单独挂载官网时，临时目录和目标可能在不同文件系统。"""
+    try:
+        source.replace(dest)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".news-") as tmp:
+            staged = Path(tmp) / "page"
+            shutil.copy2(source, staged)
+            staged.replace(dest)
 
 
 class LocalDeployTarget:
@@ -79,14 +93,14 @@ class LocalDeployTarget:
                     elif rel in files:
                         previous[dest] = None
                     if rel in files:
-                        (staged / "new" / rel).replace(dest)
+                        _replace(staged / "new" / rel, dest)
                     else:
                         dest.unlink(missing_ok=True)
                 yield len(previous)
             except Exception:
                 for dest, backup in reversed(previous.items()):
                     if backup:
-                        backup.replace(dest)
+                        _replace(backup, dest)
                     else:
                         dest.unlink(missing_ok=True)
                 raise

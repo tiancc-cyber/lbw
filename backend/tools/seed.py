@@ -84,8 +84,8 @@ def main() -> None:
         raise RuntimeError("禁止在生产环境初始化演示数据")
     password = os.environ.get("OPS_TEST_PASSWORD") if settings.app_env == "test" else None
     if not password:
-        password = getpass("设置新建的本地演示账号密码（至少 12 个字符） ")
-    if len(password.strip()) < 12 or len(password.encode()) > 72:
+        password = getpass("设置新建的本地演示账号密码（至少 8 位） ")
+    if len(password.strip()) < 8 or len(password.encode()) > 72:
         raise SystemExit("密码长度无效")
     init_db()
     db = SessionLocal()

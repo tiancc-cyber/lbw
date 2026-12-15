@@ -25,7 +25,7 @@ from . import renderer
 from .content import materialize_body_images
 from .news_source import archive_root, article_root, safe_slug
 from .sitemap_sync import sync_sitemap
-from .site_source import site_root_for_tenant
+from .site_source import local_target_path, site_root_for_tenant
 from ..core.security import decrypt_credential
 
 
@@ -101,16 +101,7 @@ def _ftp_credential(db: Session, tenant_id: int) -> dict | None:
 
 def _destination(db: Session, site: SiteConfig) -> tuple[str, dict | None]:
     if settings.deploy_driver != "ftp":
-        # 旧库给每个租户填的默认值都是 site。保留首个站点的位置，其余按租户拆开。
-        path = Path((site.target_path or "site").strip("/"))
-        if ".." in path.parts or not path.parts:
-            raise ValueError("本机部署目录无效")
-        first = db.query(SiteConfig.id).execution_options(skip_tenant_filter=True).order_by(SiteConfig.id).first()
-        if first and site.id != first.id:
-            path = Path("tenants") / str(site.tenant_id) / path
-        elif path.parts[0] == "tenants":
-            raise ValueError("本机部署目录与租户专用目录重叠")
-        return path.as_posix(), None
+        return local_target_path(db, site), None
     credential = _ftp_credential(db, site.tenant_id)
     if not credential:
         raise ValueError("请先配置当前租户的 FTP 凭据")
@@ -166,7 +157,7 @@ def _execute_deploy(task_id: int, tenant_id: int) -> None:
             .all()
         )
         source_root = site_root_for_tenant(db, tenant_id).resolve()
-        file_count = build_package(db, articles, site.brand_json or {}, tmp_root, source_root)
+        file_count = build_package(db, articles, renderer.site_brand(site, source_root), tmp_root, source_root)
 
         target = get_deploy_target()
         remote, credential = _destination(db, site)
@@ -244,7 +235,7 @@ def offline_incremental(article_id: int, tenant_id: int, actor_id: int | None = 
             LocalDeployTarget(archive).patch("", {rel: original.read_bytes()}, [])
         article.source_file = rel
         out = Path(tmp)
-        build_package(db, online, site.brand_json or {}, out, root, remove_slug=article.slug)
+        build_package(db, online, renderer.site_brand(site, root), out, root, remove_slug=article.slug)
         files = {rel: (out / rel).read_bytes() for rel in ("news/index.html", "index.html", "sitemap.xml")
                  if (out / rel).is_file()}
         remote, credential = _destination(db, site)

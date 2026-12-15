@@ -16,6 +16,7 @@ dependencies = [
     "cryptography>=44.0",
     "python-multipart>=0.0.20",
     "bleach>=6.2",
+    "tinycss2>=1.4,<2",
     "beautifulsoup4>=4.12",
     "markdownify>=1.2,<2",
     "markdown-it-py>=3.0",

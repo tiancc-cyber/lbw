@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { deployLabel } from '../../utils/site'
+import { roleLabels } from '../../store/session'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
@@ -117,13 +119,13 @@ const members = () => (config.value?.members || []).map((m: any) => ({ ...m, id:
             <el-descriptions :column="1" border size="small">
               <el-descriptions-item label="站点名称">{{ config.site?.site_name || '-' }}</el-descriptions-item>
               <el-descriptions-item label="域名">{{ config.site?.domain || '-' }}</el-descriptions-item>
-              <el-descriptions-item label="目标目录">{{ config.site?.target_path || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="官网工作目录">{{ config.site?.source_path || '-' }}</el-descriptions-item>
             </el-descriptions>
           </el-card>
         </el-col>
         <el-col :span="12">
-          <el-card>
-            <template #header>FTP 配置（脱敏）</template>
+          <el-card v-if="config.site?.deploy_driver === 'ftp'">
+            <template #header>FTPS 配置</template>
             <el-descriptions :column="1" border size="small">
               <el-descriptions-item label="主机">{{ config.ftp?.host || '未配置' }}</el-descriptions-item>
               <el-descriptions-item label="端口">{{ config.ftp?.port || '-' }}</el-descriptions-item>
@@ -132,6 +134,14 @@ const members = () => (config.value?.members || []).map((m: any) => ({ ...m, id:
               <el-descriptions-item label="密码">
                 {{ config.ftp?.password_set ? '已加密保存（不回显）' : '未设置' }}
               </el-descriptions-item>
+            </el-descriptions>
+          </el-card>
+          <el-card v-else>
+            <template #header>官网发布</template>
+            <el-descriptions :column="1" border size="small">
+              <el-descriptions-item label="发布状态">{{ deployLabel(config.site?.deploy_state) }}</el-descriptions-item>
+              <el-descriptions-item label="官网文件">{{ config.site?.source_ready ? '已就绪' : '待接入' }}</el-descriptions-item>
+              <el-descriptions-item label="输出目录">{{ config.site?.destination || '—' }}</el-descriptions-item>
             </el-descriptions>
           </el-card>
         </el-col>
@@ -157,7 +167,9 @@ const members = () => (config.value?.members || []).map((m: any) => ({ ...m, id:
         <el-table :data="members()" size="small" border>
           <el-table-column prop="account" label="账号" min-width="160" />
           <el-table-column prop="display_name" label="姓名" min-width="140" />
-          <el-table-column prop="role" label="角色" width="120" />
+          <el-table-column label="租户角色" min-width="130">
+            <template #default="{ row }">{{ roleLabels[row.role] || row.role }}</template>
+          </el-table-column>
           <el-table-column label="操作" width="160" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openMemberEdit(row)">改角色</el-button>
@@ -174,15 +186,15 @@ const members = () => (config.value?.members || []).map((m: any) => ({ ...m, id:
           <el-input v-model="memberForm.account" :disabled="!!memberEditing" placeholder="登录账号" />
         </el-form-item>
         <el-form-item v-if="!memberEditing" label="初始密码">
-          <el-input v-model="memberForm.password" type="password" show-password />
+          <el-input v-model="memberForm.password" placeholder="密码至少 8 位" type="password" show-password />
         </el-form-item>
         <el-form-item label="姓名"><el-input v-model="memberForm.display_name" /></el-form-item>
         <el-form-item label="角色">
           <el-select v-model="memberForm.role" style="width:100%">
-            <el-option label="负责人" value="owner" />
-            <el-option label="管理员" value="admin" />
+            <el-option label="租户负责人" value="owner" />
+            <el-option label="租户管理员" value="admin" />
             <el-option label="编辑" value="editor" />
-            <el-option label="只读" value="viewer" />
+            <el-option label="只读成员" value="viewer" />
           </el-select>
         </el-form-item>
       </el-form>

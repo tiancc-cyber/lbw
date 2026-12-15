@@ -18,7 +18,7 @@ _DETAIL_BLOCK = re.compile(
 
 
 def _domain(brand: dict) -> str:
-    return (brand.get("domain") or "https://dstx-lbw.com").rstrip("/")
+    return (brand.get("site_url") or brand.get("domain") or "").rstrip("/")
 
 
 def sync_sitemap(

@@ -90,6 +90,7 @@ def me(
         "platform_role": user["platform_role"],
         "tenant_id": ctx["tenant_id"],
         "tenant_role": ctx["role"],
+        "tenant_name": db.get(Tenant, ctx["tenant_id"]).name,
         "tenants": user["tenant_ids"],
         "is_super_admin": is_super_admin(user),
         # 平台品牌与客户品牌分离：前端按「平台视角 / 客户视角」选用，

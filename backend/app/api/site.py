@@ -12,7 +12,7 @@ from ..database import get_db
 from ..models.entities import AuditLog, FtpCredential, SiteConfig
 from ..schemas.dto import FtpCredentialCreate, FtpCredentialOut, FtpCredentialUpdate, SiteConfigCreate, SiteConfigOut, SiteConfigUpdate
 from ..storage import get_storage
-from ..services.site_source import check_site_root
+from ..services.site_source import check_site_root, describe_site, allocate_source, local_target_path
 from ..config import settings
 
 router = APIRouter(prefix="/api/site", tags=["site"])
@@ -20,7 +20,8 @@ router = APIRouter(prefix="/api/site", tags=["site"])
 
 @router.get("", response_model=SiteConfigOut | None)
 def get_site(db: Session = Depends(get_db), ctx: dict = Depends(require_role("owner", "admin", "editor", "viewer"))):
-    return db.query(SiteConfig).filter(SiteConfig.status == 1).first()
+    site = db.query(SiteConfig).filter(SiteConfig.status == 1).first()
+    return describe_site(db, site) if site else None
 
 
 @router.put("", response_model=SiteConfigOut)
@@ -31,7 +32,7 @@ def upsert_site(
 ):
     site = db.query(SiteConfig).first()
     if site is None:
-        site = SiteConfig(tenant_id=ctx["tenant_id"])
+        site = SiteConfig(tenant_id=ctx["tenant_id"], source_path=allocate_source(db, ctx["tenant_id"]))
         db.add(site)
     source = (payload.source_path or "").strip() or None
     if payload.source_path is not None and source != site.source_path:
@@ -47,13 +48,35 @@ def upsert_site(
         if settings.deploy_driver == "local" and not is_super_admin(ctx):
             raise HTTPException(403, "本机部署目录由平台管理员分配")
         site.target_path = payload.target_path
-    site.site_name = payload.site_name
-    site.domain = payload.domain
-    site.site_url = payload.site_url
-    site.brand_json = payload.brand_json
+        if settings.deploy_driver == "local":
+            try:
+                local_target_path(db, site)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+    name = payload.site_name.strip()
+    if len(name) > 128:
+        raise HTTPException(400, "品牌名最多 128 个字符")
+    if not name:
+        raise HTTPException(400, "请填写品牌名")
+    address = (payload.site_url or payload.domain or "").strip().rstrip("/")
+    if address:
+        from pydantic import HttpUrl, ValidationError
+        try:
+            url = HttpUrl(address if "://" in address else "https://" + address)
+        except ValidationError:
+            raise HTTPException(400, "请填写有效的官网地址")
+        if url.username or url.password or url.query or url.fragment:
+            raise HTTPException(400, "官网地址不能含账号、密码、参数或锚点")
+        address = str(url).rstrip("/")
+    if len(address) > 255:
+        raise HTTPException(400, "官网地址过长")
+    site.site_name = name
+    site.domain = site.site_url = address or None
+    site.brand_json = {**(site.brand_json or {}), **payload.brand_json,
+                       "brand_name": name, "site_name": name, "domain": address, "site_url": address}
     db.commit()
     db.refresh(site)
-    return site
+    return describe_site(db, site)
 
 
 @router.get("/ftp", response_model=FtpCredentialOut | None)
