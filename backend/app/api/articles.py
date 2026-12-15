@@ -450,15 +450,17 @@ def publish_article(
     article.status = 2  # 待同步
     db.add(AuditLog(tenant_id=ctx["tenant_id"], actor_id=ctx["user_id"], action="article.publish",
                     detail={"article_id": article_id, "slug": article.slug}, ip=""))
+    site_id = site.id
     db.commit()
-    db.refresh(article)
-
-    task_id = create_deploy_task(ctx["tenant_id"], site.id, run_sync=True)
+    # 部署在独立连接提交。此处不要提前查询，否则 MySQL 会固定部署前的读快照。
+    task_id = create_deploy_task(ctx["tenant_id"], site_id, run_sync=True)
     db.refresh(article)
     task = db.get(DeployTask, task_id)
-    if not task or task.status != "success" or article.status != 3:
-        reason = task.error_msg if task else "部署任务未找到"
+    if task and task.status == "failed":
+        reason = task.error_msg or "请查看同步记录"
         raise HTTPException(status_code=502, detail=f"资讯已保存，同步失败，可重试：{reason}")
+    if not task or task.status != "success" or article.status != 3:
+        raise HTTPException(status_code=502, detail=f"资讯已保存，尚未确认同步结果。请先查看同步记录（任务 {task_id}），避免重复发布。")
     return _one_out(db, article).model_copy(update={"sync_message": _sync_message(db, site, "发布")})
 
 
@@ -482,6 +484,7 @@ def offline_article(
         raise HTTPException(status_code=409, detail="仅已上线资讯可以下架")
     if not site or site.status != 1:
         raise HTTPException(status_code=400, detail="请先配置官网信息")
+    db.commit()  # 结束校验时的读事务，以下架连接提交后的状态为准。
     try:
         offline_incremental(article_id, ctx["tenant_id"], ctx["user_id"])
     except Exception as exc:

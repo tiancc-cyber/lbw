@@ -90,7 +90,7 @@ async function remove(row: any) {
       <el-table :data="rows" row-key="id" empty-text="暂无成员">
         <el-table-column prop="account" label="账号" min-width="150" show-overflow-tooltip />
         <el-table-column prop="display_name" label="姓名" min-width="150" show-overflow-tooltip />
-        <el-table-column label="租户角色" min-width="165">
+        <el-table-column label="角色" min-width="165">
           <template #default="{ row }">
             <el-select v-if="row.can_manage" style="max-width:170px" :model-value="row.role" @change="(v: string) => changeRole(row, v)">
               <el-option v-for="[key, label] in choices" :key="key" :label="label" :value="key" />

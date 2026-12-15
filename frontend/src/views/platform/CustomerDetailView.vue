@@ -167,7 +167,7 @@ const members = () => (config.value?.members || []).map((m: any) => ({ ...m, id:
         <el-table :data="members()" size="small" border>
           <el-table-column prop="account" label="账号" min-width="160" />
           <el-table-column prop="display_name" label="姓名" min-width="140" />
-          <el-table-column label="租户角色" min-width="130">
+          <el-table-column label="角色" min-width="130">
             <template #default="{ row }">{{ roleLabels[row.role] || row.role }}</template>
           </el-table-column>
           <el-table-column label="操作" width="160" fixed="right">
@@ -191,10 +191,7 @@ const members = () => (config.value?.members || []).map((m: any) => ({ ...m, id:
         <el-form-item label="姓名"><el-input v-model="memberForm.display_name" /></el-form-item>
         <el-form-item label="角色">
           <el-select v-model="memberForm.role" style="width:100%">
-            <el-option label="租户负责人" value="owner" />
-            <el-option label="租户管理员" value="admin" />
-            <el-option label="编辑" value="editor" />
-            <el-option label="只读成员" value="viewer" />
+            <el-option v-for="(label, role) in roleLabels" :key="role" :label="label" :value="role" />
           </el-select>
         </el-form-item>
       </el-form>

@@ -40,6 +40,24 @@ const ready = computed(() => !loading.value && !failed.value && !uploads.value &
 const cover = ref('')
 const body = ref('')
 const pending = ref(false)
+const uploadedImages = new Map<string, string>()
+const automaticCover = ref(!id.value)
+
+function removeCover() {
+  automaticCover.value = false
+  form.value.cover_key = ''
+  cover.value = ''
+}
+
+// 只从本次上传的正文图片中选择，手动更换或移除后不再自动覆盖。
+watch(body, md => {
+  if (!automaticCover.value) return
+  const first = Array.from(md.matchAll(/!\[[^\]]*\]\(<?([^\s)>]+)/g), match => match[1])
+    .find(url => uploadedImages.has(url))
+  form.value.cover_key = first ? uploadedImages.get(first)! : ''
+  cover.value = first || ''
+}, { flush: 'sync' })
+
 const imageMap = new Map<string, string>()
 let editor: Vditor | null = null
 let timer: ReturnType<typeof setTimeout>
@@ -95,6 +113,7 @@ async function uploadCover({ file }: { file: File }) {
   uploads.value++
   try {
     const result = await upload(file)
+    automaticCover.value = false
     form.value.cover_key = result.key
     cover.value = result.url
   } catch (error) { ElMessage.error(errorText(error)) }
@@ -117,6 +136,7 @@ async function insertImages(files: File[], fragment?: HTMLElement) {
       selection.removeAllRanges()
       selection.addRange(range)
     }
+    for (const image of results) uploadedImages.set(image.url, image.key)
     let markdown = results.map(({ url }) => '![](' + url + ')').join('\n\n')
     if (fragment) {
       const images = fragment.querySelectorAll('img[data-paste-index]')
@@ -167,6 +187,7 @@ onMounted(async () => {
       for (const key of Object.keys(form.value) as (keyof typeof form.value)[]) {
         Object.assign(form.value, { [key]: item[key] ?? form.value[key] })
       }
+      automaticCover.value = item.status === 1 && item.cover_key == null
       cover.value = item.cover_url || ''
       md = item.body_md || ''
       for (const [src, url] of Object.entries<string>(item.editor_images || {})) {
@@ -213,7 +234,7 @@ watch([form, body], schedule, { deep: true })
 function fields() {
   const { title, category, publish_date, cover_key, summary, layout_key } = form.value
   return { title: title.trim(), category: category.trim() || '品牌动态', publish_date,
-    cover_key: cover_key || null, summary: summary.trim() || '', layout_key }
+    cover_key: cover_key || (automaticCover.value ? null : ''), summary: summary.trim() || '', layout_key }
 }
 
 async function refresh() {
@@ -307,11 +328,11 @@ onBeforeUnmount(() => {
         <el-option v-for="item in layouts" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
       <div class="cover">
-        <img v-if="cover" :src="cover" alt="列表封面" />
+        <img v-if="cover" :src="cover" alt="列表封面" :title="automaticCover ? '已用正文首图作为列表封面' : '列表封面'" />
         <el-upload :show-file-list="false" :http-request="uploadCover" :accept="accept" :disabled="!ready">
           <el-button link type="primary">{{ form.cover_key ? '更换封面' : '上传列表封面' }}</el-button>
         </el-upload>
-        <el-button v-if="form.cover_key" link @click="form.cover_key = ''; cover = ''">移除</el-button>
+        <el-button v-if="form.cover_key" link @click="removeCover">移除</el-button>
       </div>
     </el-form>
     <div class="split">

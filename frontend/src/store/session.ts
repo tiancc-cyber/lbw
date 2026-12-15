@@ -134,7 +134,7 @@ window.addEventListener('storage', event => {
 })
 
 export const roleLabels: Record<string, string> = {
-  owner: '租户负责人', admin: '租户管理员', editor: '编辑', viewer: '只读成员',
+  owner: '负责人', admin: '管理员', editor: '编辑', viewer: '只读成员',
 }
 export const currentRoleLabel = computed(() =>
   isSuperAdmin.value ? '平台管理员' : roleLabels[tenantRole.value] || '租户成员')

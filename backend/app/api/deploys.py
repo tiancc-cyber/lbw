@@ -27,6 +27,7 @@ def retry_deploy(
     task = db.query(DeployTask).filter(DeployTask.id == task_id).first()
     if task is None:
         raise HTTPException(status_code=404, detail="任务不存在")
+    db.commit()  # 释放重试前的读快照，执行器使用独立连接。
     execute_deploy(task_id, ctx["tenant_id"])
     db.refresh(task)
     return task

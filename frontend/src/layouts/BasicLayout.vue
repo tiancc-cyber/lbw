@@ -300,7 +300,7 @@ async function logout() {
       <!-- 内容区 -->
       <el-main class="content">
         <el-result v-if="tenantRole === 'viewer' && /^\/(articles|distribute)\//.test(route.path)"
-          title="当前账号仅可查看内容" sub-title="如需编辑或分发，请联系租户管理员。" />
+          title="当前账号仅可查看内容" sub-title="如需编辑或分发，请联系管理员。" />
         <router-view v-else-if="tenantRole || isSuperAdmin" v-slot="{ Component }">
           <keep-alive :key="scopeKey" exclude="ArticleEditView,DistributeEditView">
             <component :is="Component" :key="viewKey" />
