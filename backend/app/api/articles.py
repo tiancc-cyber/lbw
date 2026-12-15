@@ -244,7 +244,7 @@ def preview_article(
         )}
     summary = payload.summary or make_summary(body_html)
     item = {
-        "slug": safe_slug(payload.slug or "") or make_slug(payload.title),
+        "slug": safe_slug(payload.slug or "") or make_slug(payload.publish_date),
         "title": payload.title,
         "category": payload.category or "品牌动态",
         "summary": summary,
@@ -315,7 +315,7 @@ def create_article(
     body_html = _render(payload.body_md, payload.title)
     article = NewsArticle(
         tenant_id=ctx["tenant_id"],
-        slug=make_slug(payload.title),
+        slug=make_slug(payload.publish_date),
         title=payload.title,
         body_md=payload.body_md,
         body_html=body_html,

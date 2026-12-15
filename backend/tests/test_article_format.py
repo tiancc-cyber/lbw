@@ -90,3 +90,135 @@ def test_answer_can_be_a_numbered_list():
     assert not doc.select(".chapter-number")
     assert [li.text for li in doc.select(".statement-faq ol > li")] == ["辣子", "香菜"]
     assert len(faq_entities(render_site_body(html_to_markdown(str(doc))))) == 1
+
+
+def test_compact_chapters_with_commas_and_reopening():
+    body = render_site_body("12月12日下午，大会召开。\n01换届盛会\n正文。\n02渠道共建，战略签约\n正文。\n03面向未来\n甘肃特色产品走向全国")
+    for html in (body, render_site_body(html_to_markdown(body))):
+        doc = BeautifulSoup(html, "html.parser")
+        assert [n.text for n in doc.select(".chapter-number")] == ["01", "02", "03"]
+        assert [h.text for h in doc.select(".chapter-number + h2.statement-h2")] == [
+            "换届盛会", "渠道共建，战略签约", "面向未来"]
+        assert doc.select_one(".article-lead").text.startswith("12月12日")
+        assert doc.find("p", string="甘肃特色产品走向全国")
+
+
+def test_chapter_variants():
+    for prefix in ("01", "01 ", "０１｜", "01：", "01 — ", "01. ", "01、", "（01）", "【01】", "01\n", "01\n\n", "一、", "## 01 "):
+        doc = BeautifulSoup(render_site_body(prefix + "换届盛会\n这是一段正文。"), "html.parser")
+        assert [n.text for n in doc.select(".chapter-number")] == ["01"], prefix
+        assert doc.select_one(".chapter-number + h2.statement-h2").text == "换届盛会"
+        assert doc.find("p", string="这是一段正文。")
+    doc = BeautifulSoup(render_site_body("<p><b>01</b><br><strong>天津商会</strong><br>正文。<br>02渠道共建，战略签约</p>"), "html.parser")
+    assert [h.text for h in doc.select("h2")] == ["天津商会", "渠道共建，战略签约"]
+    assert doc.select_one("h2 strong")
+
+
+def test_skip_dates_prices_lists_and_isolated_numbers():
+    md = ("01月12日开业\n12月12日\n01:30 开始\n12.50 元\n01 元起\n20家门店\n01号店\n"
+          "2026年12月15日\n01这是正文，带有标点。\n01\n\n![图](images/test.jpg)\n\n"
+          "1. 一份面\n2. 一杯茶\n\n> 01引文\n\n```\n01. 代码\n```")
+    doc = BeautifulSoup(render_site_body(md), "html.parser")
+    assert not doc.select(".chapter-number")
+    assert len(doc.select("ol li")) == 2
+    assert doc.select_one("pre").text.strip() == "01. 代码"
+
+
+def test_markdown_guide_preview_and_reopen():
+    md = """# 活动回顾
+
+**导语**，欢迎光临。
+
+## 01 现场交流
+
+### 活动亮点
+
+> 引用文字
+
+- [查看门店](/stores)
+- ~~原价~~ *优惠价*
+
+品种 | 价格
+--- | ---
+牛肉面 | 18 元
+
+![门店](images/photo.jpg)
+
+## 常见问题（Q&A）
+
+- **Q1：** 需要预约吗？
+- **A1：** **不需要**。
+- **Q2：** 地址在哪里？
+- **A2：** [查看地图](/map)
+"""
+    html = render_site_body(md, "活动回顾")
+    for body in [html, render_site_body(html_to_markdown(html), "活动回顾")]:
+        doc = BeautifulSoup(body, "html.parser")
+        assert doc.select_one(".chapter-number + h2").text == "现场交流"
+        assert doc.select_one("h3.article-subhead").text == "活动亮点"
+        assert doc.select_one("blockquote") and doc.select_one("ul li s")
+        assert doc.select_one("table.info-table td").text == "牛肉面"
+        assert doc.select_one("figure img")["src"] == "images/photo.jpg"
+        assert len(doc.select("h2")) == 2
+        assert len(doc.select(".statement-faq")) == 2
+        assert doc.select_one(".statement-faq a")["href"] == "/map"
+        assert len(faq_entities(body)) == 2
+
+
+def test_markdown_qa_forms():
+    for md in [
+        "## Q&A\n\n**Q：** 营业吗？\n**A：** 营业。",
+        "## FAQ\n\n### 营业吗？\n\n营业。",
+        "## 常见问题\n\n问：营业吗？\n答：营业。",
+        "Q1: 营业吗？ A1: 营业。",
+    ]:
+        body = render_site_body(md)
+        item, = faq_entities(body)
+        assert item["name"] == "营业吗？" and item["acceptedAnswer"]["text"] == "营业。"
+    assert "<ul>" in render_site_body("- Q1：地址？\n- A2：天津。")
+
+
+def test_short_article_filename():
+    from datetime import datetime
+    import re
+    from app.services.content import make_slug
+
+    date = datetime(2026, 12, 15)
+    first = make_slug(date)
+    assert re.fullmatch("20261215-[a-f0-9]{8}", first)
+    assert first != make_slug(date)
+
+
+def test_markdown_levels_lists_and_code_survive_edit():
+    md = """# 资讯标题
+
+导语正文。
+
+# 第一部分
+## 合作项目
+### 现场交流
+#### 到场嘉宾
+##### 签约仪式
+###### 备注
+
+1. 准备
+   - 资料
+   - 场地
+2. 执行
+
+> 保留引用
+
+---
+
+```text
+## 这是代码
+```
+"""
+    html = render_site_body(md, '资讯标题')
+    for body in (html, render_site_body(html_to_markdown(html), '资讯标题')):
+        doc = BeautifulSoup(body, 'html.parser')
+        assert '资讯标题' not in doc.get_text()
+        assert [h.name for h in doc.select('h1,h2,h3,h4,h5,h6')] == ['h1','h2','h3','h4','h5','h6']
+        assert len(doc.select("ol > li > ul > li")) == 2
+        assert doc.select_one("blockquote") and doc.select_one("hr")
+        assert doc.select_one("pre code").text.strip() == '## 这是代码'

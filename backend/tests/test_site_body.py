@@ -56,7 +56,7 @@ def test_slogan_and_lead():
 def test_headings_map_to_site_classes():
     md = "# 一级标题当章节\n\n## 二级标题当章节\n\n### 小标题\n\n#### 四级保持原样\n\n正文\n"
     html = render_site_body(md)
-    assert '<h2 class="statement-h2">一级标题当章节</h2>' in html
+    assert '<h1 class="article-heading">一级标题当章节</h1>' in html
     assert '<h2 class="statement-h2">二级标题当章节</h2>' in html
     assert '<h3 class="article-subhead">小标题</h3>' in html
     assert "<h4>四级保持原样</h4>" in html

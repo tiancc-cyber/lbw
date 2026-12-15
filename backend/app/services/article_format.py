@@ -5,18 +5,40 @@ import re
 
 from bs4 import BeautifulSoup, Tag
 
-_FAQ = re.compile(r"(?:常见问题(?:解答|汇总)?|常见问答|问答|FAQ|Q\s*&\s*A)[：:]?", re.I)
+_FAQ = re.compile(
+    r"(?:常见问题(?:解答|汇总)?|常见问答|问答|FAQ|Q\s*&\s*A)"
+    r"(?:\s*[（(]\s*(?:FAQ|Q\s*&\s*A|常见问题|常见问答)\s*[）)])?[：:]?", re.I,
+)
 _Q = re.compile(r"^\s*(?:[QＱ]|问(?:题)?)\s*(\d*)\s*[:：]\s*", re.I)
 _A = re.compile(r"^\s*(?:[AＡ]|答(?:案|复)?)\s*(\d*)\s*[:：]\s*", re.I)
 _CN = "零一二三四五六七八九"
-_CHAPTER = re.compile(r"^\s*(?:([一二三四五六七八九十]{1,3})[、.．]|(0[1-9]|[1-9]\d)(?:[、.．](?!\d)|\s+(?!\s|[年月日元点时分秒折斤克份个家万])))\s*")
+_DIGITS = str.maketrans("０１２３４５６７８９", "0123456789")
+_NUMBER = r"(?:0[1-9]|[1-9][0-9])"
+_CHAPTER = re.compile(
+    rf"^\s*(?:([一二三四五六七八九十]{{1,3}})[、.．]|"
+    rf"({_NUMBER})(?:\s*[、.．:：|｜·—–-]+(?![\d.．])|\s+|(?=[\u3400-\u9fff「《“]|$))|"
+    rf"[（(【\[]({_NUMBER})[）)】\]])\s*"
+)
+# 价格、计量、日期、时刻和门牌号即使出现在短行开头也按正文处理。
+_UNIT = re.compile(
+    r"^(?:年(?!度)|月(?!度)|日(?!常)|元(?!素)|点(?!亮)|时(?!代|光|间)|分(?!享|工|析)|"
+    r"天(?!津|水)|人(?!物|才|文|生)|家(?!乡|庭)|[秒折斤克份个万千百号岁次名件位瓶袋层桌楼路%％]|公斤|公里|小时|美元|人民币)"
+)
 _ITEM = re.compile(r"^\s*(?:([1-9]\d?)(?:[、)]|[.．](?!\d))|[（(]([1-9]\d?)[）)])\s*(?=\S)")
 _TEXT = ("p", "h1", "h2", "h3", "h4")
 _INLINE_ANSWER = re.compile(r"(?<=[？?\s])(?=(?:[AＡ]|答(?:案|复)?)\s*\d*\s*[:：])", re.I)
 
 
 def starts_section(text: str) -> bool:
-    return bool(_FAQ.fullmatch(text.strip()) or _Q.match(text) or _CHAPTER.match(text))
+    return bool(_FAQ.fullmatch(text.strip()) or _Q.match(text) or _CHAPTER.match(text.translate(_DIGITS)))
+
+
+def protect_numbered_heading(line: str) -> str:
+    """避免 Markdown 把 01. 标题吞进有序列表，普通 1. 列表仍由原解析器处理。"""
+    match = re.match(r"^(0[1-9])[.)]\s+(.+)$", line)
+    if match and _short_title(match[2]):
+        return f"{match[1]}、{match[2]}"
+    return line
 
 
 def _trim_prefix(tag: Tag, count: int) -> None:
@@ -33,8 +55,8 @@ def _trim_prefix(tag: Tag, count: int) -> None:
 
 
 def _chapter_number(match: re.Match) -> int:
-    if match[2]:
-        return int(match[2])
+    if match[2] or match[3]:
+        return int(match[2] or match[3])
     value = match[1]
     if re.fullmatch(r"[一二三四五六七八九]?十[一二三四五六七八九]?", value):
         tens, units = value.split("十")
@@ -42,23 +64,54 @@ def _chapter_number(match: re.Match) -> int:
     return _CN.index(value) if len(value) == 1 else 0
 
 
+def _short_title(text: str) -> bool:
+    # 短标题可有一个逗号，如“渠道共建，战略签约”。
+    commas = text.count(",") + text.count("，")
+    if commas > 1 or len(text) > (24 if commas else 36):
+        return False
+    return not re.search(r"[。；！;!]", text) and bool(re.search(r"[a-zA-Z\u3400-\u9fff]", text))
+
+
 def _chapters(soup: BeautifulSoup) -> None:
-    for block in soup.find_all(["p", "h1", "h2"], recursive=False):
-        text = block.get_text()
-        match = _CHAPTER.match(text)
-        if not match or block.find(["code", "img", "br"]):
+    previous = 0
+    for block in soup.find_all(["p", "h1", "h2", "h3"], recursive=False):
+        if block.parent is not soup or block.find(["code", "img", "br"]):
             continue
-        title = text[match.end():].strip()
+        text = block.get_text().translate(_DIGITS)
+        match = _CHAPTER.match(text)
+        if not match:
+            continue
         number = _chapter_number(match)
-        if not number or not title or (block.name == "p" and (
-            len(title) > 36 or re.search(r"[，。；！,;!]", title)
-        )):
+        title = text[match.end():].strip()
+        heading = block
+        if not number:
+            continue
+        if not title:
+            # 独立编号只能与紧邻的文字标题配对，不跨图、列表或问答。
+            heading = block.find_next_sibling()
+            if not heading or heading.name not in ("p", "h1", "h2", "h3") or heading.find(["code", "img", "br"]):
+                continue
+            title = heading.get_text().strip()
+            if not title or re.fullmatch(r"\d{1,4}[-./年月日]\d+.*", title) or starts_section(title) or _ITEM.match(title) or _A.match(title):
+                continue
+        elif match[2] and match[0].strip() == match[2]:
+            if _UNIT.match(title):
+                continue
+            # 10 以上无分隔符的数字更可能是数量，只延续已有章节。
+            if number >= 10 and not match[0][-1].isspace() and previous + 1 != number:
+                continue
+        if heading.name == "p" and not _short_title(title):
             continue
         marker = soup.new_tag("div", attrs={"class": "chapter-number"})
         marker.string = f"{number:02d}"
         block.insert_before(marker)
-        _trim_prefix(block, match.end())
-        block.name = "h2"
+        if heading is block:
+            _trim_prefix(heading, match.end())
+        else:
+            block.decompose()
+        if heading.name == "p":
+            heading.name = "h2"
+        previous = number
 
 
 def _ordered_lists(soup: BeautifulSoup) -> None:
@@ -117,6 +170,28 @@ def _pair(question: Tag, in_faq: bool) -> Tag | None:
     if a:
         _trim_prefix(answer, a.end())
     return answer
+
+
+def _unpack_qa_lists(soup: BeautifulSoup) -> None:
+    """只展开整组匹配的 Q/A 项，普通列表、嵌套列表和编号不一致的问答保留原样。"""
+    for listing in soup.find_all(["ul", "ol"], recursive=False):
+        if listing.find(["ul", "ol", "code", "img", "br"]):
+            continue
+        items = listing.find_all("li", recursive=False)
+        if not items or len(items) % 2 or any(len(li.find_all("p")) > 1 for li in items):
+            continue
+        for question, answer in zip(items[::2], items[1::2]):
+            qt, at = question.get_text(strip=True), answer.get_text(strip=True)
+            q, a = _Q.match(qt), _A.match(at)
+            if not q or not a or not qt[q.end():] or not at[a.end():] or (q[1] and a[1] and q[1] != a[1]):
+                break
+        else:
+            for li in items:
+                if li.p:
+                    li.p.unwrap()
+                li.name = "p"
+                listing.insert_before(li.extract())
+            listing.decompose()
 
 
 def _faq_sections(soup: BeautifulSoup) -> None:
@@ -192,6 +267,7 @@ def format_article(soup: BeautifulSoup, title: str) -> None:
         blocks[0].decompose()
     _ordered_lists(soup)
     _chapters(soup)
+    _unpack_qa_lists(soup)
     _faq_sections(soup)
 
 

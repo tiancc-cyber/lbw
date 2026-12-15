@@ -30,6 +30,18 @@ const frameStyle = computed(() => mode.value === '正文' ? {} : {
 })
 let observer: ResizeObserver | undefined
 const preview = ref('')
+const editMode = ref('wysiwyg')
+
+// 复用 Vditor 的源码编辑模式和选区处理，右栏始终显示官网渲染结果。
+function changeMode(next: string | number | boolean | undefined) {
+  if (!editor || !ready.value || (next !== 'sv' && next !== 'wysiwyg')) return
+  const button = host.value?.querySelector<HTMLButtonElement>(`button[data-mode="${next}"]`)
+  if (!button) return
+  button.dispatchEvent(new Event(navigator.userAgent.includes('iPhone') ? 'touchstart' : 'click', { cancelable: true }))
+  editMode.value = editor.getCurrentMode()
+  body.value = value()
+}
+
 const mode = ref('正文')
 const loading = ref(true)
 const saving = ref(false)
@@ -155,6 +167,11 @@ async function insertImages(files: File[], fragment?: HTMLElement) {
 // 富文本剪贴板可能同时带有 HTML 和本地文件。先上传本地图，再交给 Vditor 转换排版。
 function paste(event: ClipboardEvent) {
   const data = event.clipboardData
+  // 源码模式用原生文本粘贴，避免剪贴板里的 HTML 把 Markdown 再转换一次。
+  if (editor?.getCurrentMode() === 'sv' && data?.getData('text/plain') && !data.files.length) {
+    event.stopPropagation()
+    return
+  }
   const html = data?.getData('text/html')
   if (!data || !html) return
   const fragment = new DOMParser().parseFromString(html, 'text/html').body
@@ -198,10 +215,10 @@ onMounted(async () => {
     }
     if (disposed || !host.value) return
     editor = new Vditor(host.value, {
-      mode: 'wysiwyg', height: '100%', minHeight: 0, lang: 'zh_CN', cdn: '/vditor',
+      mode: 'wysiwyg', preview: { mode: 'editor' }, height: '100%', minHeight: 0, lang: 'zh_CN', cdn: '/vditor',
       placeholder: '在这里撰写正文，或粘贴文字和图片…', cache: { enable: false }, value: md,
       toolbar: ['undo', 'redo', '|', 'headings', 'bold', 'italic', 'strike', '|',
-        'list', 'ordered-list', 'quote', '|', 'link', 'table', 'upload', 'fullscreen'],
+        'list', 'ordered-list', 'quote', '|', 'link', 'table', 'upload', 'fullscreen', 'edit-mode'],
       upload: { accept, multiple: true, handler: (files): Promise<null> => insertImages(files).then(() => null) },
       after: () => {
         if (disposed) return
@@ -210,7 +227,7 @@ onMounted(async () => {
         loading.value = false
         schedule()
       },
-      input: () => { body.value = value() },
+      input: () => { if (editor) editMode.value = editor.getCurrentMode(); body.value = value() },
     })
   } catch (error) {
     failed.value = errorText(error)
@@ -337,19 +354,23 @@ onBeforeUnmount(() => {
     </el-form>
     <div class="split">
       <section class="pane">
-        <header>正文编辑
+        <header>
+          <el-radio-group :model-value="editMode" :disabled="!ready" size="small" aria-label="正文编辑模式" @change="changeMode">
+            <el-radio-button value="wysiwyg">富文本</el-radio-button>
+            <el-radio-button value="sv">Markdown</el-radio-button>
+          </el-radio-group>
           <el-popover trigger="click" placement="bottom-end" :width="302">
             <template #reference>
               <el-button link type="primary" size="small">自动排版示例</el-button>
             </template>
             <div class="format-guide">
               <strong>章节标题</strong>
-              <div>一、辣子：闻香不闻辣<br>二、汤：清亮见底</div>
+              <div>## 01 换届盛会<br>## 02 渠道共建，战略签约<br>### 现场互动</div>
               <strong>有序列表</strong>
-              <div>1、先尝一口原汤<br>2、拌匀辣子再吃面</div>
+              <div>1. 先尝一口原汤<br>2. 拌匀辣子再吃面</div>
               <strong>常见问题</strong>
-              <div>Q：可以不加辣吗？<br>A：可以，点单时告诉店员即可。</div>
-              <small>每项单独一行，问答也可用“问：”和“答：”。粘贴后在右侧查看排版。</small>
+              <div>## 常见问题<br><br>Q：可以不加辣吗？<br>A：可以，点单时告诉店员即可。</div>
+              <small>粘贴 Markdown 原文请先切换到 Markdown。问答分行写，也可用“问：”和“答：”。本地图片请直接粘贴或上传。</small>
             </div>
           </el-popover>
         </header>
@@ -401,6 +422,8 @@ iframe { position: absolute; inset: 0; border: none; width: 100%; height: 100%; 
 .writing, .viewport { min-height: 0; flex: 1; width: 100%; border: none; }
 .writing :deep(.vditor) { border: 0; }
 .writing :deep(.vditor-toolbar) { padding: 0 6px !important; flex-wrap: wrap; }
+.writing :deep(.vditor-toolbar__item:has([data-type="edit-mode"])) { display:none }
+.writing :deep(textarea.vditor-sv) { padding: 16px 20px !important; font: 15px/1.8 ui-monospace, monospace; }
 .writing :deep(.vditor-content) { min-height: 0; }
 .writing :deep(.vditor-wysiwyg > pre.vditor-reset) { padding: 18px 30px !important; }
 .writing :deep(.vditor-reset img) { max-width: 100%; height: auto; }

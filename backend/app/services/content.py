@@ -5,6 +5,7 @@ import hashlib
 import html as html_mod
 import re
 import secrets
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -12,9 +13,8 @@ import bleach
 from bs4 import BeautifulSoup, Tag
 from bleach.css_sanitizer import CSSSanitizer
 from markdown_it import MarkdownIt
-from pypinyin import lazy_pinyin
 
-from app.services.article_format import format_article, starts_section
+from app.services.article_format import format_article, protect_numbered_heading, starts_section
 
 ALLOWED_TAGS = [
     "p", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6",
@@ -45,19 +45,23 @@ def normalize_soft_breaks(body_md: str, *, site: bool = False) -> str:
     out: list[str] = []
     in_fence = False
     for i, line in enumerate(lines):
+        if site and not in_fence:
+            line = protect_numbered_heading(line)
         out.append(line)
         stripped = line.strip()
         if stripped.startswith(("```", "~~~")):
             in_fence = not in_fence
         if i + 1 >= len(lines) or in_fence:
             continue
-        nxt = lines[i + 1]
+        nxt = protect_numbered_heading(lines[i + 1]) if site else lines[i + 1]
         # 官网粘贴的标题、问答紧跟列表时，避免被 Markdown 当作最后一项的续行。
         if site and re.match(r"^(?:[-*+]|\d+[.)])\s", line) and starts_section(nxt):
             out.append("")
         elif (
             stripped
             and nxt.strip()
+            and not (site and "|" in line and "|" in nxt)
+            and not (site and re.fullmatch(r" {0,3}(?:=+|-+)\s*", nxt))
             and not _MD_STRUCT_LINE.match(line)
             and not _MD_STRUCT_LINE.match(nxt)
         ):
@@ -78,11 +82,9 @@ def render_body(body_md: str, *, site: bool = False) -> str:
     )
 
 
-def make_slug(title: str) -> str:
-    """标题 → 小写拼音 + 4 位短 ID，保证已发布 URL 不随标题改动而失效。"""
-    base = "".join(lazy_pinyin(title or "article")).lower()
-    base = re.sub(r"[^a-z0-9]+", "-", base).strip("-") or "article"
-    return f"{base[:118]}-{secrets.token_hex(2)}"
+def make_slug(publish_date: datetime | None = None) -> str:
+    """仅在新建时生成，后续改标题、发布日期都保留原链接。"""
+    return f"{publish_date or datetime.now():%Y%m%d}-{secrets.token_hex(4)}"
 
 
 def make_summary(body_html: str, limit: int = 120) -> str:
@@ -101,7 +103,7 @@ def make_summary(body_html: str, limit: int = 120) -> str:
 # 渲染结果即与官网 news/ 目录已上线资讯同一套结构与样式钩子：
 #   首行日期            → p.article-slogan
 #   首个正文段          → p.article-lead（导语金边）
-#   # / ##              → h2.statement-h2（章节大标题）
+#   # / ##              → h1.article-heading / h2.statement-h2
 #   ###                 → h3.article-subhead（金色左边框小标题）
 #   连续图片            → news-photo-grid 图集 / 单张 news-photo
 #   末尾固定            → statement-links 返回资讯列表按钮
@@ -185,14 +187,12 @@ def render_site_body(body_md: str, title: str = "") -> str:
                 and getattr(block.find_next_sibling(), "name", None) == "h2"):
             block.name = "div"
             block["class"] = "chapter-number"
-        elif block.name in ("h1", "h2"):
-            block.name = "h2"
-            block["class"] = "statement-h2"
+        elif block.name in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            heading_class = {"h1": "article-heading", "h2": "statement-h2", "h3": "article-subhead"}
+            if block.name in heading_class:
+                block["class"] = heading_class[block.name]
             lead_done = True
         elif "article-faq" in block.get("class", []):
-            lead_done = True
-        elif block.name == "h3":
-            block["class"] = "article-subhead"
             lead_done = True
         elif block.name == "p" and not lead_done and text:
             if not slogan_done and ("article-slogan" in block.get("class", []) or _DATE_LINE.match(text)):
